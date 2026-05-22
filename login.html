@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+  <meta name="theme-color" content="#07111f"/>
+  <title>PathTrace — Login</title>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    /* ── Login-page specific ── */
+    body { overflow-y: auto; }
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 32px 20px;
+      background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0,229,255,0.12), transparent),
+                  var(--bg-deepest);
+      position: relative;
+    }
+    .auth-wrap::before {
+      content:'';
+      position: absolute; inset: 0;
+      background-image: radial-gradient(circle, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+    }
+    .auth-logo {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 8px;
+    }
+    .auth-logo svg { width: 44px; height: 44px; }
+    .auth-logo-text {
+      font-family: var(--font-display);
+      font-size: 2rem; font-weight: 800;
+      letter-spacing: -0.04em;
+      background: linear-gradient(90deg, var(--accent-cyan), #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .auth-tagline {
+      font-size: 0.88rem; color: var(--text-muted);
+      margin-bottom: 36px; text-align: center;
+    }
+    .auth-card {
+      width: 100%; max-width: 400px;
+      background: rgba(13,20,38,0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 28px 24px;
+      backdrop-filter: blur(24px);
+      box-shadow: 0 24px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,229,255,0.05);
+    }
+    .auth-tabs {
+      display: flex; gap: 4px;
+      background: rgba(255,255,255,0.04);
+      border-radius: var(--radius-full);
+      padding: 4px; margin-bottom: 24px;
+    }
+    .auth-tab {
+      flex: 1; text-align: center;
+      padding: 10px;
+      border-radius: var(--radius-full);
+      font-family: var(--font-display);
+      font-size: 0.88rem; font-weight: 600;
+      cursor: pointer; border: none;
+      color: var(--text-muted);
+      background: transparent;
+      transition: all 0.25s;
+    }
+    .auth-tab.active {
+      background: var(--accent-cyan);
+      color: #07111f;
+      box-shadow: 0 4px 16px rgba(0,229,255,0.3);
+    }
+    .auth-form { display: flex; flex-direction: column; gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-label {
+      font-size: 0.75rem; font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.08em;
+    }
+    .form-input {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 16px;
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none; width: 100%;
+    }
+    .form-input:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.12);
+    }
+    .form-input::placeholder { color: var(--text-muted); }
+    .auth-submit {
+      margin-top: 6px;
+      background: linear-gradient(135deg, #00b8d9, var(--accent-cyan));
+      color: #07111f; border: none;
+      border-radius: var(--radius-full);
+      padding: 15px; width: 100%;
+      font-family: var(--font-display);
+      font-size: 1rem; font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(0,229,255,0.3);
+      transition: all 0.2s cubic-bezier(0.34,1.56,0.64,1);
+      letter-spacing: -0.01em;
+    }
+    .auth-submit:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(0,229,255,0.4); }
+    .auth-submit:active { transform: scale(0.98); }
+    .auth-submit:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .auth-error {
+      background: rgba(255,107,107,0.12);
+      border: 1px solid rgba(255,107,107,0.3);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      color: #ff6b6b; font-size: 0.83rem;
+      display: none;
+    }
+    .auth-error.show { display: block; }
+    .auth-success {
+      background: rgba(16,185,129,0.12);
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      color: #10b981; font-size: 0.83rem;
+      display: none;
+    }
+    .auth-success.show { display: block; }
+    .admin-link {
+      text-align: center; margin-top: 20px;
+      font-size: 0.8rem; color: var(--text-muted);
+    }
+    .admin-link a {
+      color: var(--accent-cyan); text-decoration: none;
+      font-weight: 600;
+    }
+    /* OTP section */
+    .otp-section { display: none; }
+    .otp-section.show { display: flex; flex-direction: column; gap: 14px; }
+    .otp-hint {
+      font-size: 0.82rem; color: var(--text-muted);
+      text-align: center; padding: 4px 0;
+    }
+    .otp-box {
+      letter-spacing: 0.4em; text-align: center;
+      font-family: var(--font-mono); font-size: 1.4rem;
+    }
+  </style>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-logo">
+    <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="22" cy="22" r="20" stroke="url(#alg)" stroke-width="2"/>
+      <path d="M11 28 Q16 14 22 19 Q28 24 33 11" stroke="url(#alg2)" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <circle cx="11" cy="28" r="3.5" fill="#00e5ff"/>
+      <circle cx="33" cy="11" r="3.5" fill="#ff6b6b"/>
+      <defs>
+        <linearGradient id="alg" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#00e5ff"/><stop offset="1" stop-color="#7c3aed"/>
+        </linearGradient>
+        <linearGradient id="alg2" x1="11" y1="28" x2="33" y2="11" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#00e5ff"/><stop offset="1" stop-color="#ff6b6b"/>
+        </linearGradient>
+      </defs>
+    </svg>
+    <span class="auth-logo-text">PathTrace</span>
+  </div>
+  <p class="auth-tagline">Field Technician GPS Tracker</p>
+
+  <div class="auth-card">
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="switchTab('login')">Login</button>
+      <button class="auth-tab" id="tabRegister" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <div id="errorBox" class="auth-error"></div>
+    <div id="successBox" class="auth-success"></div>
+
+    <!-- LOGIN FORM -->
+    <div id="loginForm" class="auth-form">
+      <div class="form-group">
+        <label class="form-label">Mobile Number</label>
+        <input class="form-input" id="loginMobile" type="tel" placeholder="+91 98765 43210" autocomplete="tel"/>
+      </div>
+      <!-- OTP section (simulated) -->
+      <div class="otp-section" id="otpSection">
+        <p class="otp-hint">Enter the 6-digit OTP sent to your number.<br><b style="color:var(--accent-cyan)">Demo mode: use OTP 123456</b></p>
+        <div class="form-group">
+          <label class="form-label">OTP</label>
+          <input class="form-input otp-box" id="loginOtp" type="number" placeholder="123456" maxlength="6"/>
+        </div>
+      </div>
+      <button class="auth-submit" id="loginBtn" onclick="handleLogin()">Send OTP</button>
+    </div>
+
+    <!-- REGISTER FORM -->
+    <div id="registerForm" class="auth-form" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input class="form-input" id="regName" type="text" placeholder="e.g. Rahul Sharma" autocomplete="name"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Mobile Number</label>
+        <input class="form-input" id="regMobile" type="tel" placeholder="+91 98765 43210" autocomplete="tel"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Technician ID <span style="color:var(--text-muted);font-size:0.7em">(optional)</span></label>
+        <input class="form-input" id="regTechId" type="text" placeholder="TECH-001"/>
+      </div>
+      <button class="auth-submit" id="registerBtn" onclick="handleRegister()">Create Account</button>
+    </div>
+  </div>
+
+  <div class="admin-link">
+    Supervisor? <a href="dashboard.html">Open Admin Dashboard →</a>
+  </div>
+</div>
+
+<script src="firebase.js"></script>
+<script src="auth.js"></script>
+</body>
+</html>

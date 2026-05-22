@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+  <meta name="theme-color" content="#07111f"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <title>PathTrace — Tracker</title>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    /* ── Notification permission banner ── */
+    .notif-banner {
+      position: fixed;
+      top: 62px; left: 12px; right: 12px;
+      z-index: 500;
+      background: rgba(245,158,11,0.12);
+      border: 1px solid rgba(245,158,11,0.35);
+      border-radius: var(--radius-lg);
+      padding: 11px 16px;
+      display: flex; align-items: center; gap: 12px;
+      backdrop-filter: blur(16px);
+      animation: slideDown 0.35s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    .notif-banner-text {
+      flex: 1; font-size: 0.8rem;
+      color: var(--accent-amber); line-height: 1.4;
+    }
+    .notif-banner-btn {
+      background: var(--accent-amber); color: #030c18;
+      border: none; border-radius: var(--radius-full);
+      padding: 7px 14px; font-family: var(--font-display);
+      font-size: 0.78rem; font-weight: 700; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .notif-banner-close {
+      background: none; border: none;
+      color: var(--accent-amber); font-size: 1rem;
+      cursor: pointer; padding: 4px; flex-shrink: 0;
+    }
+    @keyframes slideDown {
+      from { opacity:0; transform:translateY(-10px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    /* ── Excel badge on button ── */
+    .btn-badge {
+      background: rgba(16,185,129,0.2); color: #10b981;
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: var(--radius-full);
+      font-size: 0.6rem; font-weight: 700;
+      padding: 2px 7px; letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════ NOTIFICATION PERMISSION BANNER ══════════ -->
+<div class="notif-banner hidden" id="notifBanner">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
+    <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+  <div class="notif-banner-text">
+    <b>Enable Notifications</b> to control your journey from the notification bar while the app is in the background.
+  </div>
+  <button class="notif-banner-btn" onclick="enableNotifications()">Enable</button>
+  <button class="notif-banner-close" onclick="dismissNotifBanner()">✕</button>
+</div>
+
+<!-- ══════════ HEADER ══════════ -->
+<header class="app-header">
+  <div class="logo">
+    <svg class="logo-icon" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="14" stroke="url(#hlg)" stroke-width="2"/>
+      <path d="M8 20 Q12 10 16 14 Q20 18 24 8" stroke="url(#hlg2)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+      <circle cx="8" cy="20" r="2.5" fill="#00e5ff"/>
+      <circle cx="24" cy="8" r="2.5" fill="#ff6b6b"/>
+      <defs>
+        <linearGradient id="hlg"  x1="0" y1="0"  x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+        <linearGradient id="hlg2" x1="8" y1="20" x2="24" y2="8"  gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#ff6b6b"/></linearGradient>
+      </defs>
+    </svg>
+    <span class="logo-text">PathTrace</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <div class="header-status">
+      <span class="status-dot idle" id="statusDot"></span>
+      <span id="statusLabel">Ready</span>
+    </div>
+    <button class="icon-btn" onclick="window.location.href='history.html'" title="History">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn" onclick="logout()" title="Logout">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- ══════════ MAP ══════════ -->
+<div id="mapContainer" class="map-container">
+  <div id="map"></div>
+  <div class="map-top-gradient"></div>
+  <div class="map-bottom-gradient"></div>
+</div>
+
+<!-- ══════════ LIVE STATS BAR ══════════ -->
+<div class="live-stats-bar hidden" id="liveStatsBar">
+  <div class="live-stat">
+    <span class="live-stat-value" id="liveSpeed">0.0</span>
+    <span class="live-stat-label">km/h</span>
+  </div>
+  <div class="live-stat-divider"></div>
+  <div class="live-stat">
+    <span class="live-stat-value" id="liveDistance">0.00</span>
+    <span class="live-stat-label">km</span>
+  </div>
+  <div class="live-stat-divider"></div>
+  <div class="live-stat">
+    <span class="live-stat-value mono" id="liveTimer">00:00:00</span>
+    <span class="live-stat-label">elapsed</span>
+  </div>
+  <div class="live-stat-divider"></div>
+  <div class="live-stat">
+    <span class="live-stat-value" id="liveStops">0</span>
+    <span class="live-stat-label">stops</span>
+  </div>
+</div>
+
+<!-- ══════════ COORDS BAR ══════════ -->
+<div class="coords-bar hidden" id="coordsBar">
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" style="flex-shrink:0"><circle cx="12" cy="12" r="3" fill="#00e5ff"/><circle cx="12" cy="12" r="8" stroke="#00e5ff" stroke-width="1.5" stroke-dasharray="3 3"/></svg>
+  <span class="coords-text mono" id="coordsText">Acquiring GPS…</span>
+  <span class="gps-accuracy" id="gpsAccuracy"></span>
+</div>
+
+<!-- ══════════ IDLE PANEL ══════════ -->
+<div class="bottom-panel" id="idlePanel">
+  <div class="panel-pill"></div>
+  <div class="tech-greeting" id="techGreeting">Loading…</div>
+  <p class="panel-subtitle">Tap Start — your journey is tracked automatically.</p>
+  <button class="btn btn-primary btn-xl" id="startBtn" onclick="startJourney()">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 7.5L17 12L9.5 16.5V7.5Z" fill="currentColor"/></svg>
+    Start Journey
+  </button>
+  <div style="display:flex;gap:8px;width:100%;max-width:340px;">
+    <button class="btn btn-ghost" style="flex:1" onclick="window.location.href='history.html'">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      History
+    </button>
+    <button class="btn btn-ghost" style="flex:1" onclick="exportExcel()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4 4m0 0l-4-4m4 4V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Excel <span class="btn-badge">XLSX</span>
+    </button>
+  </div>
+</div>
+
+<!-- ══════════ TRACKING PANEL ══════════ -->
+<div class="bottom-panel hidden" id="trackingPanel">
+  <div class="panel-pill"></div>
+  <div class="tracking-info">
+    <div class="tracking-badge"><span class="pulse-ring"></span><span>Live Tracking</span></div>
+    <div class="stop-detector" id="stopDetector">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span id="stopDetectorText">Detecting stops…</span>
+    </div>
+  </div>
+  <button class="btn btn-danger btn-xl" id="stopBtn" onclick="stopJourney()">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor"/></svg>
+    Stop Journey
+  </button>
+  <button class="btn btn-ghost-small" onclick="cancelJourney()">Cancel &amp; Discard</button>
+</div>
+
+<!-- ══════════ SUMMARY MODAL ══════════ -->
+<div class="modal-overlay hidden" id="summaryOverlay">
+  <div class="summary-modal" id="summaryModal">
+
+    <div class="summary-header">
+      <h2 class="summary-title">Journey Complete ✅</h2>
+      <button class="modal-close" onclick="closeSummary()">✕</button>
+    </div>
+
+    <!-- Summary card content (for reference) -->
+    <div id="summaryCard">
+      <div class="summary-tech-row" id="summaryTechRow"></div>
+      <div class="summary-map-container">
+        <div id="summaryMap"></div>
+        <div class="summary-map-overlay"></div>
+      </div>
+      <div class="summary-stats-grid" id="summaryStatsGrid"></div>
+      <div class="stops-section" id="stopsSection">
+        <h3 class="stops-title">Stops Detected</h3>
+        <div class="stops-list" id="stopsList"></div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="summary-actions">
+      <button class="btn btn-primary" onclick="exportSummaryPNG()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Download PNG Card
+      </button>
+      <button class="btn btn-ghost" onclick="exportExcel()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4 4m0 0l-4-4m4 4V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Export Excel (.xlsx)
+      </button>
+      <button class="btn btn-ghost" onclick="closeSummaryAndReset()">New Journey</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TOAST ══════════ -->
+<div class="toast hidden" id="toast"><span id="toastText"></span></div>
+
+<!-- Scripts -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="firebase.js"></script>
+<script src="script.js"></script>
+<script>
+/* ── Notification banner logic ── */
+document.addEventListener('DOMContentLoaded', () => {
+  if ('Notification' in window && Notification.permission === 'default') {
+    const dismissed = localStorage.getItem('pt_notif_dismissed');
+    if (!dismissed) document.getElementById('notifBanner').classList.remove('hidden');
+  }
+});
+
+async function enableNotifications() {
+  const result = await Notification.requestPermission();
+  document.getElementById('notifBanner').classList.add('hidden');
+  if (result === 'granted') {
+    showToast('🔔 Notifications enabled! You can control your journey from the notification bar.');
+  } else {
+    showToast('⚠️ Notifications blocked. Enable in browser settings for background controls.');
+  }
+}
+
+function dismissNotifBanner() {
+  document.getElementById('notifBanner').classList.add('hidden');
+  localStorage.setItem('pt_notif_dismissed', '1');
+}
+</script>
+</body>
+</html>

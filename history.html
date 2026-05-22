@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+  <meta name="theme-color" content="#07111f"/>
+  <title>PathTrace — Journey History</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    body { overflow-y: auto; background: var(--bg-deepest); }
+
+    .history-page {
+      min-height: 100vh;
+      padding-top: 72px;
+      padding-bottom: 32px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .history-header {
+      padding: 16px 20px 8px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .history-title {
+      font-family: var(--font-display);
+      font-size: 1.5rem; font-weight: 800;
+      letter-spacing: -0.04em;
+      background: linear-gradient(90deg, #fff, var(--accent-cyan));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Summary strip */
+    .history-summary-strip {
+      display: grid; grid-template-columns: repeat(3,1fr);
+      gap: 10px; padding: 0 20px 16px;
+    }
+    .strip-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 10px; text-align: center;
+    }
+    .strip-card-val {
+      font-size: 1.2rem; font-weight: 800;
+      color: var(--accent-cyan); letter-spacing: -0.03em;
+    }
+    .strip-card-lbl {
+      font-size: 0.62rem; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.08em;
+      margin-top: 3px;
+    }
+
+    /* Journey cards */
+    .journey-list {
+      display: flex; flex-direction: column;
+      gap: 14px; padding: 0 20px;
+    }
+    .journey-card {
+      background: rgba(13,20,38,0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .journey-card:hover { border-color: rgba(0,229,255,0.2); }
+
+    .journey-card-top {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 10px;
+    }
+    .journey-date {
+      font-size: 0.72rem; font-weight: 700;
+      color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .journey-tech-tag {
+      font-size: 0.72rem; background: rgba(0,229,255,0.1);
+      border: 1px solid rgba(0,229,255,0.2);
+      color: var(--accent-cyan); padding: 3px 10px;
+      border-radius: var(--radius-full); font-weight: 600;
+    }
+
+    /* Mini map inside card */
+    .journey-mini-map {
+      height: 130px; width: 100%;
+      background: var(--bg-mid);
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      pointer-events: none;
+    }
+    .journey-mini-map .leaflet-tile { filter: brightness(0.85) saturate(0.7) hue-rotate(180deg) invert(1); }
+
+    .journey-stats-row {
+      display: flex; align-items: center;
+      gap: 0; padding: 10px 16px;
+    }
+    .journey-stat {
+      flex: 1; text-align: center;
+    }
+    .journey-stat-val {
+      font-size: 0.95rem; font-weight: 700;
+      color: var(--text-primary); letter-spacing: -0.02em;
+    }
+    .journey-stat-lbl {
+      font-size: 0.6rem; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.07em;
+      margin-top: 2px;
+    }
+    .journey-stat-div { width:1px; height:28px; background: var(--border-subtle); }
+
+    .journey-actions {
+      display: flex; gap: 8px;
+      padding: 0 14px 14px;
+    }
+    .journey-action-btn {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      gap: 5px; padding: 9px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      color: var(--text-secondary);
+      font-family: var(--font-display);
+      font-size: 0.76rem; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .journey-action-btn:hover { background: var(--bg-glass2); color: var(--text-primary); border-color: rgba(0,229,255,0.2); }
+    .journey-action-btn.del { color: var(--accent-rose); }
+    .journey-action-btn.del:hover { border-color: rgba(255,107,107,0.3); }
+
+    .empty-state {
+      text-align: center; padding: 60px 32px;
+      color: var(--text-muted);
+    }
+    .empty-state h3 {
+      font-size: 1.1rem; font-weight: 700;
+      color: var(--text-secondary); margin-bottom: 8px;
+    }
+    .empty-state p { font-size: 0.85rem; line-height: 1.5; }
+    .empty-state .start-btn {
+      margin-top: 20px; display: inline-flex; align-items: center;
+      gap: 8px; background: var(--accent-cyan);
+      color: #07111f; padding: 12px 24px;
+      border-radius: var(--radius-full);
+      font-family: var(--font-display);
+      font-weight: 700; text-decoration: none;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">
+    <svg class="logo-icon" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="14" stroke="url(#hlg3)" stroke-width="2"/>
+      <path d="M8 20 Q12 10 16 14 Q20 18 24 8" stroke="url(#hlg4)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+      <circle cx="8" cy="20" r="2.5" fill="#00e5ff"/>
+      <circle cx="24" cy="8" r="2.5" fill="#ff6b6b"/>
+      <defs>
+        <linearGradient id="hlg3" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+        <linearGradient id="hlg4" x1="8" y1="20" x2="24" y2="8" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#ff6b6b"/></linearGradient>
+      </defs>
+    </svg>
+    <span class="logo-text">PathTrace</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <button class="icon-btn" onclick="exportAllCSV()" title="Export CSV">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4 4m0 0l-4-4m4 4V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn" onclick="history.back()" title="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="history-page">
+  <div class="history-header">
+    <h1 class="history-title">Journey History</h1>
+  </div>
+
+  <div class="history-summary-strip" id="historySummaryStrip">
+    <div class="strip-card"><div class="strip-card-val" id="totalJourneys">0</div><div class="strip-card-lbl">Journeys</div></div>
+    <div class="strip-card"><div class="strip-card-val" id="totalKm">0</div><div class="strip-card-lbl">Total km</div></div>
+    <div class="strip-card"><div class="strip-card-val" id="totalStops">0</div><div class="strip-card-lbl">Stops</div></div>
+  </div>
+
+  <div class="journey-list" id="journeyList">
+    <div class="empty-state">
+      <h3>No journeys yet</h3>
+      <p>Start your first journey to see your history here.</p>
+      <a class="start-btn" href="index.html">▶ Start Journey</a>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"><span id="toastText"></span></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="firebase.js"></script>
+<script>
+/* ── History page logic ── */
+let allJourneys = [];
+const $ = id => document.getElementById(id);
+
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!isLoggedIn()) { window.location.href = 'login.html'; return; }
+  await loadHistory();
+});
+
+async function loadHistory() {
+  try {
+    allJourneys = await idbGetAllJourneys();
+    allJourneys.sort((a,b) => b.startTime - a.startTime); // newest first
+  } catch(e) { allJourneys = []; }
+  renderHistory();
+}
+
+function renderHistory() {
+  // Summary strip
+  const totalKm    = allJourneys.reduce((s,j) => s + (j.distance||0), 0);
+  const totalStops = allJourneys.reduce((s,j) => s + (j.stopsCount||0), 0);
+  $('totalJourneys').textContent = allJourneys.length;
+  $('totalKm').textContent       = totalKm.toFixed(1);
+  $('totalStops').textContent    = totalStops;
+
+  if (allJourneys.length === 0) {
+    $('journeyList').innerHTML = `
+      <div class="empty-state">
+        <h3>No journeys yet</h3>
+        <p>Start your first journey to see your history here.</p>
+        <a class="start-btn" href="index.html">▶ Start Journey</a>
+      </div>`;
+    return;
+  }
+
+  $('journeyList').innerHTML = allJourneys.map((j,i) => {
+    const dur = fmtDur(j.duration||0);
+    return `
+    <div class="journey-card" id="jcard_${i}">
+      <div class="journey-card-top">
+        <div class="journey-date">${j.date || new Date(j.startTime).toLocaleDateString()}</div>
+        <div class="journey-tech-tag">${j.techName||'—'}</div>
+      </div>
+      <div class="journey-mini-map" id="minimap_${i}"></div>
+      <div class="journey-stats-row">
+        <div class="journey-stat">
+          <div class="journey-stat-val">${(j.distance||0).toFixed(2)}</div>
+          <div class="journey-stat-lbl">km</div>
+        </div>
+        <div class="journey-stat-div"></div>
+        <div class="journey-stat">
+          <div class="journey-stat-val">${dur}</div>
+          <div class="journey-stat-lbl">duration</div>
+        </div>
+        <div class="journey-stat-div"></div>
+        <div class="journey-stat">
+          <div class="journey-stat-val">${(j.avgSpeed||0).toFixed(1)}</div>
+          <div class="journey-stat-lbl">avg km/h</div>
+        </div>
+        <div class="journey-stat-div"></div>
+        <div class="journey-stat">
+          <div class="journey-stat-val">${j.stopsCount||0}</div>
+          <div class="journey-stat-lbl">stops</div>
+        </div>
+      </div>
+      <div class="journey-actions">
+        <button class="journey-action-btn" onclick="viewJourney(${i})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>
+          View
+        </button>
+        <button class="journey-action-btn" onclick="downloadJourneyCSV(${i})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 12l-4 4m0 0l-4-4m4 4V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          CSV
+        </button>
+        <button class="journey-action-btn del" onclick="deleteJourney(${i})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Delete
+        </button>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Init mini maps after render
+  setTimeout(() => allJourneys.forEach((_,i) => initMiniMap(i)), 100);
+}
+
+/* Init a mini map for card i */
+const miniMaps = {};
+function initMiniMap(i) {
+  if (miniMaps[i]) return;
+  const j = allJourneys[i];
+  const el = document.getElementById(`minimap_${i}`);
+  if (!el) return;
+
+  const m = L.map(el, {
+    zoomControl:false, attributionControl:false,
+    dragging:false, touchZoom:false, scrollWheelZoom:false,
+    doubleClickZoom:false, boxZoom:false, keyboard:false,
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, subdomains:['a','b','c'],
+  }).addTo(m);
+  miniMaps[i] = m;
+
+  if (!j.coords || j.coords.length < 2) { m.setView([20,78],5); return; }
+  const ll = j.coords.map(c=>[c.lat,c.lng]);
+  L.polyline(ll, { color:'#00e5ff', weight:2.5, opacity:0.9 }).addTo(m);
+
+  // Start/end dots
+  L.circleMarker(ll[0],              { radius:5, color:'#00e5ff', fillColor:'#00e5ff', fillOpacity:1, weight:2 }).addTo(m);
+  L.circleMarker(ll[ll.length-1],   { radius:5, color:'#ff6b6b', fillColor:'#ff6b6b', fillOpacity:1, weight:2 }).addTo(m);
+
+  const bounds = L.latLngBounds(ll);
+  m.fitBounds(bounds, { padding:[10,10] });
+  setTimeout(() => m.invalidateSize(), 200);
+}
+
+/* View journey (redirect to main with data in session) */
+function viewJourney(i) {
+  const j = allJourneys[i];
+  sessionStorage.setItem('pt_view_journey', JSON.stringify(j));
+  window.location.href = 'view.html';
+}
+
+/* Delete journey */
+async function deleteJourney(i) {
+  if (!confirm('Delete this journey? This cannot be undone.')) return;
+  const j = allJourneys[i];
+  await idbDeleteJourney(j.startTime);
+  allJourneys.splice(i,1);
+  renderHistory();
+  showToast('🗑 Journey deleted.');
+}
+
+/* CSV for single journey */
+function downloadJourneyCSV(i) {
+  const j   = allJourneys[i];
+  const hdr = ['Date','Technician','Technician ID','Mobile','Start','End','Distance (km)','Duration','Avg Speed (km/h)','Max Speed (km/h)','Stops'];
+  const row = [
+    j.date, j.techName||'', j.techId||'', j.mobile||'',
+    new Date(j.startTime).toLocaleTimeString(),
+    new Date(j.endTime||j.startTime).toLocaleTimeString(),
+    (j.distance||0).toFixed(2), fmtDur(j.duration||0),
+    (j.avgSpeed||0).toFixed(1), (j.maxSpeed||0).toFixed(1),
+    j.stopsCount||0,
+  ];
+  const csv  = [hdr,row].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download=`Journey_${j.date||'export'}.csv`;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+  showToast('✅ CSV downloaded');
+}
+
+/* Export ALL journeys as CSV */
+async function exportAllCSV() {
+  if (allJourneys.length===0) return showToast('No journeys to export.');
+  const hdr = ['Date','Technician','Technician ID','Mobile','Start','End','Distance (km)','Duration','Avg Speed (km/h)','Max Speed (km/h)','Stops'];
+  const rows = allJourneys.map(j => [
+    j.date, j.techName||'', j.techId||'', j.mobile||'',
+    new Date(j.startTime).toLocaleTimeString(),
+    new Date(j.endTime||j.startTime).toLocaleTimeString(),
+    (j.distance||0).toFixed(2), fmtDur(j.duration||0),
+    (j.avgSpeed||0).toFixed(1), (j.maxSpeed||0).toFixed(1),
+    j.stopsCount||0,
+  ]);
+  const csv  = [hdr,...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download='journey_history.csv';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+  showToast(`✅ Exported ${allJourneys.length} journeys`);
+}
+
+/* Helpers */
+function fmtDur(ms) {
+  if(!ms||ms<0) return '00:00:00';
+  const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+  const p=n=>String(n).padStart(2,'0');
+  return `${p(h)}:${p(m)}:${p(ss)}`;
+}
+let _tt;
+function showToast(msg,dur=3000) {
+  $('toastText').textContent=msg; $('toast').classList.remove('hidden');
+  clearTimeout(_tt); _tt=setTimeout(()=>$('toast').classList.add('hidden'),dur);
+}
+</script>
+</body>
+</html>

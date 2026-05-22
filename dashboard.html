@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="theme-color" content="#07111f"/>
+  <title>PathTrace — Admin Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    /* ── Dashboard layout ── */
+    body { overflow: hidden; }
+    .dash-layout {
+      display: flex;
+      height: 100vh;
+      padding-top: 58px;
+    }
+
+    /* Sidebar */
+    .dash-sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      background: rgba(10,16,30,0.97);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 100;
+      transition: transform 0.3s;
+    }
+    @media (max-width: 700px) {
+      .dash-sidebar {
+        position: fixed;
+        bottom: 0; left: 0; top: 58px;
+        width: 85%;
+        transform: translateX(-100%);
+        z-index: 500;
+      }
+      .dash-sidebar.open { transform: translateX(0); box-shadow: 4px 0 40px rgba(0,0,0,0.6); }
+    }
+
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      bottom: 24px; left: 16px;
+      z-index: 600;
+      background: var(--accent-cyan);
+      border: none; border-radius: 50%;
+      width: 52px; height: 52px;
+      color: #07111f; cursor: pointer;
+      font-size: 1.3rem;
+      box-shadow: 0 4px 20px rgba(0,229,255,0.4);
+      align-items: center; justify-content: center;
+    }
+    @media (max-width: 700px) { .sidebar-toggle { display: flex; } }
+
+    .sidebar-header {
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .sidebar-title {
+      font-family: var(--font-display);
+      font-size: 0.75rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+    .online-counters {
+      display: flex; gap: 10px; margin-top: 10px;
+    }
+    .counter-chip {
+      flex: 1; text-align: center;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 6px;
+    }
+    .counter-num {
+      font-family: var(--font-display);
+      font-size: 1.4rem; font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+    .counter-chip.online  .counter-num { color: var(--accent-green); }
+    .counter-chip.offline .counter-num { color: var(--accent-rose);  }
+    .counter-lbl {
+      font-size: 0.6rem; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.08em;
+      margin-top: 3px;
+    }
+
+    /* Technician list */
+    .tech-list {
+      flex: 1; overflow-y: auto;
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .tech-list-item {
+      display: flex; align-items: center; gap: 11px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .tech-list-item:hover { background: var(--bg-glass2); border-color: rgba(0,229,255,0.2); }
+    .tech-list-item.focused { border-color: var(--accent-cyan); background: rgba(0,229,255,0.06); }
+    .tech-led {
+      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+      background: var(--text-muted);
+    }
+    .tech-led.online  { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
+    .tech-led.offline { background: var(--accent-rose); }
+    .tech-item-info { flex: 1; min-width: 0; }
+    .tech-item-name {
+      font-size: 0.88rem; font-weight: 600;
+      color: var(--text-primary); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .tech-item-sub {
+      font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;
+    }
+    .tech-item-speed {
+      font-family: var(--font-mono);
+      font-size: 0.72rem; color: var(--accent-cyan);
+      flex-shrink: 0;
+    }
+
+    /* Map (right panel) */
+    .dash-map-wrap {
+      flex: 1; position: relative; overflow: hidden;
+    }
+    #dashMap { width: 100%; height: 100%; }
+    #dashMap .leaflet-tile { filter: brightness(0.85) saturate(0.7) hue-rotate(180deg) invert(1); }
+
+    /* Stats overlay cards */
+    .dash-stat-bar {
+      position: absolute;
+      top: 14px; left: 50%;
+      transform: translateX(-50%);
+      display: flex; gap: 10px;
+      z-index: 200;
+    }
+    .dash-stat-chip {
+      background: rgba(10,16,30,0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-full);
+      padding: 7px 16px;
+      backdrop-filter: blur(16px);
+      display: flex; align-items: center; gap: 7px;
+      font-size: 0.82rem; color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .dash-stat-chip b { color: var(--text-primary); font-weight: 700; }
+
+    /* Popup refresh badge */
+    .last-refresh {
+      position: absolute;
+      bottom: 14px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10,16,30,0.8);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-full);
+      padding: 5px 14px;
+      font-size: 0.72rem; color: var(--text-muted);
+      backdrop-filter: blur(12px);
+      z-index: 200; white-space: nowrap;
+    }
+
+    /* No firebase notice */
+    .no-firebase-notice {
+      background: rgba(251,191,36,0.1);
+      border: 1px solid rgba(251,191,36,0.25);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin: 12px;
+      font-size: 0.8rem;
+      color: var(--accent-amber);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════ HEADER ══════════ -->
+<header class="app-header">
+  <div class="logo">
+    <svg class="logo-icon" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="14" stroke="url(#dlg)" stroke-width="2"/>
+      <path d="M8 20 Q12 10 16 14 Q20 18 24 8" stroke="url(#dlg2)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+      <circle cx="8" cy="20" r="2.5" fill="#00e5ff"/>
+      <circle cx="24" cy="8" r="2.5" fill="#ff6b6b"/>
+      <defs>
+        <linearGradient id="dlg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+        <linearGradient id="dlg2" x1="8" y1="20" x2="24" y2="8" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset="1" stop-color="#ff6b6b"/></linearGradient>
+      </defs>
+    </svg>
+    <span class="logo-text">PathTrace <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400">Admin</span></span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <div class="header-status">
+      <span class="status-dot active" id="dashStatusDot"></span>
+      <span id="dashStatusLabel">Live</span>
+    </div>
+    <button class="icon-btn" onclick="window.location.href='index.html'" title="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="dash-layout">
+
+  <!-- ══════ SIDEBAR ══════ -->
+  <div class="dash-sidebar" id="dashSidebar">
+
+    <div id="noFirebaseNotice" class="no-firebase-notice" style="display:none">
+      ⚠️ Firebase not configured. Add your config to <b>firebase.js</b> to see live technicians. Showing demo data.
+    </div>
+
+    <div class="sidebar-header">
+      <div class="sidebar-title">Technicians</div>
+      <div class="online-counters">
+        <div class="counter-chip">
+          <div class="counter-num" id="cntTotal">0</div>
+          <div class="counter-lbl">Total</div>
+        </div>
+        <div class="counter-chip online">
+          <div class="counter-num" id="cntOnline">0</div>
+          <div class="counter-lbl">Online</div>
+        </div>
+        <div class="counter-chip offline">
+          <div class="counter-num" id="cntOffline">0</div>
+          <div class="counter-lbl">Offline</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tech-list" id="techList">
+      <div style="text-align:center;color:var(--text-muted);font-size:0.82rem;padding:24px">Loading…</div>
+    </div>
+  </div>
+
+  <!-- ══════ MAP ══════ -->
+  <div class="dash-map-wrap">
+    <div id="dashMap"></div>
+
+    <div class="dash-stat-bar" id="dashStatBar">
+      <div class="dash-stat-chip">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" fill="#10b981"/><circle cx="12" cy="12" r="8" stroke="#10b981" stroke-width="1.5" opacity="0.4"/></svg>
+        <b id="statOnline">0</b> Online
+      </div>
+      <div class="dash-stat-chip">
+        🗺️ Live Map
+      </div>
+    </div>
+
+    <div class="last-refresh" id="lastRefresh">Connecting…</div>
+  </div>
+</div>
+
+<!-- Sidebar toggle (mobile) -->
+<button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()">☰</button>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="firebase.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>
